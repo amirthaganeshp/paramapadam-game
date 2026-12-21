@@ -87,14 +87,26 @@ function rollDayakattai() {
   return { d1, d2, sum, tamil: TAMIL_NAMES[sum] || String(sum) };
 }
 
-function computeMove(currentPos, sum) {
+function computeMove(currentPos, sum, consecutiveSixes = 0) {
   if (currentPos >= TOTAL_SQUARES) {
-    return { nextPos: TOTAL_SQUARES, moved: false, event: 'already_finished', bonus: false };
+    return { nextPos: TOTAL_SQUARES, moved: false, event: 'already_finished', bonus: false, streakSix: 0 };
   }
-  const bonus = BONUS_SUMS.has(sum);
+  const streakSix = sum === 6 ? consecutiveSixes + 1 : 0;
+  // Rule: Three consecutive 6s = penalty back outside the board (pos 0)
+  if (streakSix >= 3) {
+    return { nextPos: 0, moved: true, event: 'three_sixes', bonus: false, streakSix: 0 };
+  }
+  let bonus = BONUS_SUMS.has(sum);
+  // Rule: Must roll 1 (Thayam) to enter the board on square 1
+  if (currentPos === 0) {
+    if (sum !== 1) {
+      return { nextPos: 0, moved: false, event: 'need_start_one', bonus: false, streakSix };
+    }
+    return { nextPos: 1, moved: true, event: 'entered', bonus: true, streakSix: 0 };
+  }
   if (currentPos >= ENDGAME_EXACT_ONE_START) {
     if (sum !== 1) {
-      return { nextPos: currentPos, moved: false, event: 'need_one', bonus };
+      return { nextPos: currentPos, moved: false, event: 'need_one', bonus, streakSix };
     }
     const nextPos = currentPos + 1;
     const finished = nextPos >= TOTAL_SQUARES;
@@ -103,24 +115,27 @@ function computeMove(currentPos, sum) {
       moved: true,
       event: finished ? 'finished' : 'endgame_step',
       bonus: finished ? false : bonus,
+      streakSix: 0,
     };
   }
   let nextPos = currentPos + sum;
   if (nextPos > TOTAL_SQUARES) {
-    return { nextPos: currentPos, moved: false, event: 'overshoot', bonus };
+    return { nextPos: currentPos, moved: false, event: 'overshoot', bonus, streakSix };
   }
   let event = 'normal';
   if (nextPos === TOTAL_SQUARES) {
-    return { nextPos: TOTAL_SQUARES, moved: true, event: 'finished', bonus: false };
+    return { nextPos: TOTAL_SQUARES, moved: true, event: 'finished', bonus: false, streakSix: 0 };
   }
   if (Object.prototype.hasOwnProperty.call(LADDERS, nextPos)) {
     nextPos = LADDERS[nextPos];
     event = 'ladder';
+    bonus = true; // Climbing a ladder awards a bonus roll
   } else if (Object.prototype.hasOwnProperty.call(SNAKES, nextPos)) {
     nextPos = SNAKES[nextPos];
     event = 'snake';
+    bonus = false; // Landing on a snake ends turn immediately
   }
-  return { nextPos, moved: true, event, bonus };
+  return { nextPos, moved: true, event, bonus, streakSix };
 }
 
 // --- Game State ---
@@ -166,8 +181,8 @@ function renderPlayerSetup() {
       const i = Number(e.target.dataset.pidx);
       const oldName = players[i].name;
       players[i].name = e.target.value.trim() || `Player ${i + 1}`;
-      const fi = finishOrder.indexOf(oldName);
-      if (fi >= 0) finishOrder[fi] = players[i].name;
+      const fi = finishOrder.findIndex((f) => f.name === oldName);
+      if (fi >= 0) finishOrder[fi].name = players[i].name;
       renderBanner();
       renderPlayers();
       renderTokens();
@@ -242,12 +257,16 @@ function renderPlayers() {
   const list = document.getElementById('playersList');
   if (!list) return;
   list.innerHTML = players.map((p, idx) => {
-    const rank = finishOrder.indexOf(p.name);
+    const rank = finishOrder.findIndex((f) => f.name === p.name);
     const turnCls = !gameOver && idx === currentIdx ? 'turn' : '';
-    const needOne = p.pos >= ENDGAME_EXACT_ONE_START && p.pos < TOTAL_SQUARES ? ' · <em>Needs 1</em>' : '';
+    const statusTxt = p.pos === 0
+      ? 'Outside · <em>Needs 1</em>'
+      : p.pos >= ENDGAME_EXACT_ONE_START && p.pos < TOTAL_SQUARES
+        ? `<strong>Sq ${p.pos}</strong> · <em>Needs 1</em>`
+        : `<strong>Sq ${p.pos}</strong>`;
     const right = rank >= 0
-      ? `<span class="rank-pill">#${rank + 1} Done</span>`
-      : `<strong>Sq ${p.pos}</strong>${needOne}`;
+      ? `<span class="rank-pill">#${rank + 1} Done (${p.moves} moves)</span>`
+      : `${statusTxt} <span style="color:var(--muted);font-size:11px;">(${p.moves} moves)</span>`;
     const icon = p.img
       ? `<img src="${p.img}" style="width:16px;height:16px;border-radius:999px;vertical-align:middle;margin-right:5px;object-fit:cover;">`
       : `<span style="margin-right:5px;">${p.avatar}</span>`;
@@ -260,7 +279,7 @@ function renderPlayers() {
       fo.innerHTML = '<span style="color:var(--muted);">Finish Order: Waiting for first player to reach 132...</span>';
     } else {
       const medals = ['🥇', '🥈', '🥉', '4️⃣'];
-      fo.innerHTML = `<strong>Finish Order:</strong> ${finishOrder.map((n, i) => `${medals[i] || '#' + (i + 1)} ${n}`).join(' → ')}`;
+      fo.innerHTML = `<strong>Finish Order:</strong> ${finishOrder.map((f, i) => `${medals[i] || '#' + (i + 1)} ${f.name} <em>(${f.moves} moves)</em>`).join(' → ')}`;
     }
   }
 }
@@ -269,11 +288,11 @@ function renderBanner() {
   const banner = document.getElementById('turnBanner');
   if (!banner) return;
   if (gameOver) {
-    banner.innerHTML = `🎉 All players finished in ${turnCount} rolls! Final order shown below.`;
+    banner.innerHTML = `🎉 All players finished in ${turnCount} total rolls! Final order shown below.`;
   } else {
     const p = players[currentIdx];
-    const hint = p.pos >= ENDGAME_EXACT_ONE_START ? ' (Must roll 1 — Thayam!)' : '';
-    banner.innerHTML = `Turn: <span style="color:${p.color};">${p.name}</span> — Square ${p.pos}${hint}`;
+    const hint = p.pos === 0 ? ' (Roll 1 — Thayam — to enter!)' : p.pos >= ENDGAME_EXACT_ONE_START ? ' (Must roll 1 — Thayam!)' : '';
+    banner.innerHTML = `Turn: <span style="color:${p.color};">${p.name}</span> — ${p.pos === 0 ? 'Outside Board' : 'Square ' + p.pos}${hint}`;
   }
 }
 
@@ -298,23 +317,28 @@ function takeTurn() {
     return;
   }
   turnCount += 1;
+  p.moves += 1;
   const { d1, d2, sum, tamil } = rollDayakattai();
   document.getElementById('die1').innerHTML = renderDiePips(d1);
   document.getElementById('die2').innerHTML = renderDiePips(d2);
   document.getElementById('sumBadge').textContent = `${sum} · ${tamil}${BONUS_SUMS.has(sum) ? ' ★' : ''}`;
 
   const from = p.pos;
-  const res = computeMove(from, sum);
+  const res = computeMove(from, sum, p.sixStreak || 0);
   p.pos = res.nextPos;
+  p.sixStreak = res.streakSix;
 
-  let msg = `<span style="color:${p.color};font-weight:700;">${p.name}</span> rolled <strong>${d1} + ${d2} = ${sum}</strong> (${tamil}): `;
-  if (res.event === 'need_one') msg += `at Sq ${from} (≥122), needs <strong>1 (Thayam)</strong> — stays.`;
+  let msg = `<span style="color:${p.color};font-weight:700;">${p.name}</span> (#${p.moves}) rolled <strong>${d1} + ${d2} = ${sum}</strong> (${tamil}): `;
+  if (res.event === 'three_sixes') msg += `<strong style="color:#f43f5e;">Three 6s penalty! Sent back outside (needs 1).</strong>`;
+  else if (res.event === 'need_start_one') msg += `waiting outside — needs <strong>1 (Thayam)</strong> to start!`;
+  else if (res.event === 'entered') msg += `entered board at <strong>Square 1!</strong>`;
+  else if (res.event === 'need_one') msg += `at Sq ${from} (≥122), needs <strong>1 (Thayam)</strong> — stays.`;
   else if (res.event === 'overshoot') msg += `overshot 132 — stays at ${from}.`;
   else if (res.event === 'ladder') msg += `${from} → ${from + sum} <strong style="color:#fbbf24;">🪜 Ladder to ${res.nextPos}!</strong>`;
-  else if (res.event === 'snake') msg += `${from} → ${from + sum} <strong style="color:#f43f5e;">🐍 Snake to ${res.nextPos}!</strong>`;
+  else if (res.event === 'snake') msg += `${from} → ${from + sum} <strong style="color:#f43f5e;">🐍 Snake to ${res.nextPos}! (Turn ends)</strong>`;
   else if (res.event === 'finished') {
-    finishOrder.push(p.name);
-    msg += `${from} → <strong>132 🏆 Finished #${finishOrder.length}!</strong>`;
+    finishOrder.push({ name: p.name, moves: p.moves });
+    msg += `${from} → <strong>132 🏆 Finished #${finishOrder.length} in ${p.moves} moves!</strong>`;
   } else {
     msg += `${from} → <strong>${res.nextPos}</strong>.`;
   }
@@ -365,7 +389,7 @@ function resetGame() {
   const count = Number(document.getElementById('playerCount').value);
   players = PLAYER_PRESETS.slice(0, count).map((pr, idx) => {
     const prev = players[idx];
-    return prev ? { ...prev, pos: 0 } : { ...pr, pos: 0 };
+    return prev ? { ...prev, pos: 0, moves: 0, sixStreak: 0 } : { ...pr, pos: 0, moves: 0, sixStreak: 0 };
   });
   finishOrder = [];
   currentIdx = 0;

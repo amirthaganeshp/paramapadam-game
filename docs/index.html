@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paramapadam (பரமபத சோபனபடம்) — Traditional 132-Square Game</title>
-  <link rel="stylesheet" href="style.css?v=20261220b">
+  <link rel="stylesheet" href="style.css?v=20261220c">
 </head>
 <body>
   <div class="wrap">
     <header>
       <div>
         <h1>Paramapadam (பரமபத சோபனபடம்)</h1>
-        <div class="sub">Classic 132-Square Board · 2–4 Players · Traditional Dayakattai (0, 1, 2, 3 · 0+0 = 12!) · Bonus on 1, 5, 6, 12 · Exact 1 from 122→132</div>
+        <div class="sub">Classic 132-Square Board · Start with 1 (Thayam) · 0+0 = 12 (Pannirendu) · 3 Sixes = Reset · Exact 1 from 122→132</div>
       </div>
       <div class="row" style="margin:0;">
         <a class="btn" href="https://github.com/amirthaganeshp/paramapadam-game" target="_blank" rel="noopener">GitHub Repo ↗</a>
@@ -79,10 +79,10 @@
         <section class="panel">
           <h2>Dayakattai Dice Combinations &amp; Rules</h2>
           <ul class="rules">
+            <li><strong>Start with 1 (Thayam):</strong> Tokens start outside the board — roll <strong><code>1</code></strong> to enter Square 1!</li>
             <li><strong>2 Dice (0, 1, 2, 3):</strong> 0 = blank side. <strong>Double blank (0 + 0) = 12 (Pannirendu)!</strong></li>
-            <li><strong>Bonus Turn:</strong> Roll <strong>1 (Thayam), 5 (Ainthu), 6 (Aaru), or 12 (Pannirendu)</strong> to play again!</li>
-            <li><strong>Final Row (122 → 132):</strong> At <strong>122 or beyond</strong>, you <strong>must roll <code>1</code> (Thayam)</strong> to move <code>+1</code>.</li>
-            <li><strong>Full Finish Order:</strong> Game continues until <strong>all players finish at 132</strong>!</li>
+            <li><strong>Bonus &amp; Penalty:</strong> Bonus roll on <strong>1, 5, 6, 12</strong> or climbing a <strong>Ladder</strong>. Landing on a <strong>Snake</strong> ends turn immediately. <strong>3 Sixes in a row</strong> resets you outside!</li>
+            <li><strong>Final Row (122 → 132):</strong> At <strong>122 or beyond</strong>, roll <strong><code>1</code> (Thayam)</strong> to move <code>+1</code>. Continues until all finish!</li>
           </ul>
           <details style="margin-top:8px;">
             <summary style="cursor:pointer;font-size:12px;color:var(--gold);font-weight:700;">View All 10 Roll Combinations Table</summary>
@@ -103,6 +103,6 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=20261220b" defer></script>
+  <script src="app.js?v=20261220c" defer></script>
 </body>
 </html>
