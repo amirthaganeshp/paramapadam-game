@@ -58,3 +58,10 @@ select, input[type="text"] { background: var(--surface-2); color: var(--text); b
 .log-item:last-child { border-bottom: none; }
 .rules { font-size: 12px; color: var(--muted); margin: 0; padding-left: 16px; }
 .rules li { margin-bottom: 3px; }
+
+.btn-share { background: linear-gradient(135deg, #38bdf8, #0284c7); color: #082f49; border-color: #7dd3fc; }
+.share-bar { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.share-bar .btn { font-size: 12px; padding: 6px 10px; }
+
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(16px); background: #0f172a; color: var(--text); border: 1px solid var(--gold); border-radius: 10px; padding: 9px 16px; font-size: 13px; font-weight: 700; box-shadow: 0 12px 28px rgba(0,0,0,0.55); opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; z-index: 999; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }

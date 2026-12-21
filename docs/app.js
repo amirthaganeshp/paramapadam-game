@@ -412,6 +412,352 @@ function renderAll() {
   drawOverlay();
 }
 
+// ============================================================================
+// Screenshot & Share Helpers (Pure Canvas — Zero External Dependencies)
+// ============================================================================
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function buildResultsText() {
+  const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+  const lines = ['🎲 Paramapadam (பரமபத சோபனபடம்) — 132-Square Game'];
+  if (finishOrder.length) {
+    lines.push('', 'Finish Order:');
+    finishOrder.forEach((f, i) => {
+      lines.push(`${medals[i] || '#' + (i + 1)} ${f.name} — ${f.moves} moves`);
+    });
+  }
+  const unfinished = players.filter((p) => !finishOrder.some((f) => f.name === p.name));
+  if (unfinished.length) {
+    lines.push('', finishOrder.length ? 'Still Playing:' : 'Current Positions:');
+    unfinished.forEach((p) => {
+      const loc = p.pos === 0 ? 'Outside (needs 1)' : `Sq ${p.pos}`;
+      lines.push(`• ${p.name}: ${loc} (${p.moves} moves)`);
+    });
+  }
+  lines.push('', `Total rolls: ${turnCount}`, 'Play: https://amirthaganeshp.github.io/paramapadam-game/');
+  return lines.join('\n');
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+async function buildSnapshotCanvas() {
+  const boardImgEl = document.querySelector('.board-img');
+  const boardImg = await loadImage(boardImgEl ? boardImgEl.src : 'assets/paramapadam_board.jpg');
+
+  const pad = 28;
+  const headerH = 82;
+  const boardW = 900;
+  const boardH = Math.round(boardW * (boardImg.naturalHeight / boardImg.naturalWidth));
+  const rowH = 38;
+  const footerPadTop = 20;
+  const finishLineH = finishOrder.length ? 34 : 0;
+  const footerH = footerPadTop + 34 + players.length * rowH + finishLineH + 34;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = boardW + pad * 2;
+  canvas.height = headerH + boardH + footerH + pad;
+  const ctx = canvas.getContext('2d');
+
+  // Background
+  const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  bg.addColorStop(0, '#1e293b');
+  bg.addColorStop(1, '#0b1120');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Header
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 30px Inter, system-ui, sans-serif';
+  ctx.fillText('Paramapadam (பரமபத சோபனபடம்)', pad, 44);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '16px Inter, system-ui, sans-serif';
+  const statusTag = gameOver ? `Game Complete · ${turnCount} total rolls` : `In Progress · ${turnCount} total rolls`;
+  ctx.fillText(`${statusTag} · ${new Date().toLocaleString()}`, pad, 70);
+
+  // Board frame + image
+  const bx = pad;
+  const by = headerH;
+  ctx.save();
+  drawRoundedRect(ctx, bx, by, boardW, boardH, 12);
+  ctx.clip();
+  ctx.drawImage(boardImg, bx, by, boardW, boardH);
+
+  // Optional overlay paths
+  const showOv = document.getElementById('showOverlay');
+  if (showOv && showOv.checked) {
+    Object.entries(LADDERS).forEach(([a, b]) => {
+      const p1 = squareCenterPct(Number(a));
+      const p2 = squareCenterPct(Number(b));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251,191,36,0.9)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.moveTo(bx + (p1.x / 100) * boardW, by + (p1.y / 100) * boardH);
+      ctx.lineTo(bx + (p2.x / 100) * boardW, by + (p2.y / 100) * boardH);
+      ctx.stroke();
+      ctx.restore();
+    });
+    Object.entries(SNAKES).forEach(([a, b]) => {
+      const p1 = squareCenterPct(Number(a));
+      const p2 = squareCenterPct(Number(b));
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244,63,94,0.85)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(bx + (p1.x / 100) * boardW, by + (p1.y / 100) * boardH);
+      ctx.lineTo(bx + (p2.x / 100) * boardW, by + (p2.y / 100) * boardH);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+  ctx.restore();
+
+  // Subtle gold border around board
+  ctx.strokeStyle = 'rgba(248,250,252,0.22)';
+  ctx.lineWidth = 2;
+  drawRoundedRect(ctx, bx, by, boardW, boardH, 12);
+  ctx.stroke();
+
+  // Tokens on board
+  const offsets = [[-14, -12], [14, -12], [-14, 12], [14, 12]];
+  const grouped = {};
+  players.forEach((p, idx) => {
+    grouped[p.pos] = grouped[p.pos] || [];
+    grouped[p.pos].push({ p, idx });
+  });
+  for (let idx = 0; idx < players.length; idx++) {
+    const p = players[idx];
+    const c = squareCenterPct(p.pos);
+    const same = grouped[p.pos];
+    const slot = same.findIndex((item) => item.idx === idx);
+    const [ox, oy] = same.length > 1 ? offsets[slot % 4] : [0, 0];
+    const tx = bx + (c.x / 100) * boardW + ox;
+    const ty = by + (c.y / 100) * boardH + oy;
+    const r = 18;
+
+    ctx.save();
+    if (!gameOver && idx === currentIdx) {
+      ctx.shadowColor = 'rgba(251,191,36,0.95)';
+      ctx.shadowBlur = 16;
+    } else {
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 8;
+    }
+    ctx.beginPath();
+    ctx.arc(tx, ty, r, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+
+    if (p.img) {
+      try {
+        const avImg = await loadImage(p.img);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(tx, ty, r - 2, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(avImg, tx - r + 2, ty - r + 2, (r - 2) * 2, (r - 2) * 2);
+        ctx.restore();
+      } catch {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '18px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.avatar || p.name.slice(0, 1), tx, ty + 1);
+      }
+    } else {
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.avatar || p.name.slice(0, 1), tx, ty + 1);
+    }
+  }
+
+  // Leaderboard section
+  let ly = by + boardH + footerPadTop;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 20px Inter, system-ui, sans-serif';
+  ctx.fillText('Leaderboard & Move Counts', pad, ly + 18);
+  ly += 34;
+
+  const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+  players.forEach((p, idx) => {
+    const rank = finishOrder.findIndex((f) => f.name === p.name);
+    const isTurn = !gameOver && idx === currentIdx;
+    drawRoundedRect(ctx, pad, ly, boardW, rowH - 6, 8);
+    ctx.fillStyle = isTurn ? 'rgba(251,191,36,0.12)' : '#0f172a';
+    ctx.fill();
+    ctx.strokeStyle = isTurn ? '#fbbf24' : 'rgba(248,250,252,0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(pad + 18, ly + (rowH - 6) / 2, 7, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 15px Inter, system-ui, sans-serif';
+    ctx.fillText(`${p.avatar || ''} ${p.name}`, pad + 34, ly + 21);
+
+    const statusStr = rank >= 0
+      ? `${medals[rank] || '#' + (rank + 1)} Finished #${rank + 1} (${p.moves} moves)`
+      : p.pos === 0
+        ? `Outside · Needs 1 (${p.moves} moves)`
+        : `Square ${p.pos} (${p.moves} moves)`;
+    ctx.fillStyle = rank >= 0 ? '#34d399' : '#cbd5e1';
+    ctx.font = 'bold 14px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(statusStr, pad + boardW - 14, ly + 21);
+    ctx.textAlign = 'left';
+    ly += rowH;
+  });
+
+  if (finishOrder.length) {
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 14px Inter, system-ui, sans-serif';
+    const orderTxt = finishOrder.map((f, i) => `${medals[i] || '#' + (i + 1)} ${f.name} (${f.moves})`).join('  →  ');
+    ctx.fillText(`Finish Order: ${orderTxt}`, pad, ly + 20);
+    ly += finishLineH;
+  }
+
+  // Watermark
+  ctx.fillStyle = '#64748b';
+  ctx.font = '13px Inter, system-ui, sans-serif';
+  ctx.fillText('amirthaganeshp.github.io/paramapadam-game', pad, ly + 22);
+
+  return canvas;
+}
+
+function canvasToBlob(canvas) {
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadScreenshot() {
+  try {
+    showToast('Creating screenshot...');
+    const canvas = await buildSnapshotCanvas();
+    const blob = await canvasToBlob(canvas);
+    const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    triggerDownload(blob, `paramapadam-${ts}.png`);
+    showToast('PNG screenshot downloaded!');
+  } catch (err) {
+    console.error(err);
+    showToast('Could not generate screenshot.');
+  }
+}
+
+async function copyScreenshot() {
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+      await downloadScreenshot();
+      showToast('Clipboard image not supported — downloaded PNG instead.');
+      return;
+    }
+    showToast('Copying screenshot...');
+    const canvas = await buildSnapshotCanvas();
+    const blob = await canvasToBlob(canvas);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    showToast('Screenshot copied! Paste anywhere (Ctrl+V).');
+  } catch (err) {
+    console.error(err);
+    await downloadScreenshot();
+    showToast('Clipboard blocked — downloaded PNG instead.');
+  }
+}
+
+async function shareScreenshot() {
+  try {
+    showToast('Preparing screenshot to share...');
+    const canvas = await buildSnapshotCanvas();
+    const blob = await canvasToBlob(canvas);
+    const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const file = new File([blob], `paramapadam-${ts}.png`, { type: 'image/png' });
+    const text = buildResultsText();
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: 'Paramapadam Game Snapshot',
+        text,
+        files: [file],
+      });
+      showToast('Shared!');
+    } else if (navigator.share) {
+      await navigator.share({
+        title: 'Paramapadam Game Snapshot',
+        text,
+        url: 'https://amirthaganeshp.github.io/paramapadam-game/',
+      });
+      triggerDownload(blob, `paramapadam-${ts}.png`);
+      showToast('Shared text + downloaded PNG!');
+    } else {
+      triggerDownload(blob, `paramapadam-${ts}.png`);
+      showToast('Native Share unavailable — PNG downloaded!');
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    console.error(err);
+    showToast('Share cancelled or unavailable.');
+  }
+}
+
+async function copyLeaderboardText() {
+  const text = buildResultsText();
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Results text copied to clipboard!');
+  } catch {
+    showToast('Could not copy text.');
+  }
+}
+
 if (typeof document !== 'undefined') {
   document.getElementById('rollBtn').addEventListener('click', takeTurn);
   document.getElementById('resetBtn').addEventListener('click', resetGame);
@@ -426,5 +772,10 @@ if (typeof document !== 'undefined') {
   document.getElementById('autoToggleBtn').addEventListener('click', () => (autoRunning ? stopAuto() : startAuto()));
   document.getElementById('autoSpeed').addEventListener('change', () => { if (autoRunning) startAuto(); });
   document.getElementById('showOverlay').addEventListener('change', drawOverlay);
+  document.getElementById('shareTopBtn').addEventListener('click', shareScreenshot);
+  document.getElementById('shareBtn').addEventListener('click', shareScreenshot);
+  document.getElementById('downloadPngBtn').addEventListener('click', downloadScreenshot);
+  document.getElementById('copyImgBtn').addEventListener('click', copyScreenshot);
+  document.getElementById('copyTextBtn').addEventListener('click', copyLeaderboardText);
   resetGame();
 }

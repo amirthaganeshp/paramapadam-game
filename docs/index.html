@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paramapadam (பரமபத சோபனபடம்) — Traditional 132-Square Game</title>
-  <link rel="stylesheet" href="style.css?v=20261220c">
+  <link rel="stylesheet" href="style.css?v=20261220d">
 </head>
 <body>
   <div class="wrap">
@@ -14,6 +14,7 @@
         <div class="sub">Classic 132-Square Board · Start with 1 (Thayam) · 0+0 = 12 (Pannirendu) · 3 Sixes = Reset · Exact 1 from 122→132</div>
       </div>
       <div class="row" style="margin:0;">
+        <button id="shareTopBtn" class="btn btn-share" type="button">📤 Share Screenshot</button>
         <a class="btn" href="https://github.com/amirthaganeshp/paramapadam-game" target="_blank" rel="noopener">GitHub Repo ↗</a>
       </div>
     </header>
@@ -69,6 +70,12 @@
           <h2>Players &amp; Finish Order</h2>
           <div id="playersList" class="players-list"></div>
           <div id="finishOrder" style="margin-top:10px;font-size:12.5px;color:var(--ok);"></div>
+          <div class="share-bar">
+            <button id="shareBtn" class="btn btn-share" type="button">📤 Share</button>
+            <button id="downloadPngBtn" class="btn" type="button">⬇ Download PNG</button>
+            <button id="copyImgBtn" class="btn" type="button">📋 Copy Image</button>
+            <button id="copyTextBtn" class="btn" type="button">📝 Copy Results</button>
+          </div>
         </section>
 
         <section class="panel">
@@ -103,6 +110,7 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=20261220c" defer></script>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js?v=20261220d" defer></script>
 </body>
 </html>
