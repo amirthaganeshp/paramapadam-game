@@ -1,13 +1,23 @@
 // ============================================================================
 // Paramapadam (பரமபத சோபனபடம்) — 132-Square Traditional Game Engine
+// Traditional Dayakattai: 2 dice (0=blank, 1, 2, 3); 0+0 = 12 (Pannirendu)!
 // Edit LADDERS / SNAKES below anytime to customize any square jump.
 // ============================================================================
 const TOTAL_SQUARES = 132;
 const ENDGAME_EXACT_ONE_START = 122;
-const DIE_FACES = [0, 1, 2, 3]; // 0 = null / blank
-const BONUS_SUMS = new Set([6, 5, 1]);
+const DIE_FACES = [0, 1, 2, 3]; // 0 = blank (smooth unmarked side)
+const BONUS_SUMS = new Set([1, 5, 6, 12]);
 
-// Traditional 132-square board Ladders (start -> top)
+const TAMIL_NAMES = {
+  1: 'Thayam (தாயம்)',
+  2: 'Irandu (இரண்டு)',
+  3: 'Moondru (மூன்று)',
+  4: 'Naangu (நான்கு)',
+  5: 'Ainthu (ஐந்து)',
+  6: 'Aaru (ஆறு)',
+  12: 'Pannirendu (பன்னிரண்டு)',
+};
+
 const LADDERS = {
   19: 40,
   27: 39,
@@ -21,7 +31,6 @@ const LADDERS = {
   87: 115,
 };
 
-// Traditional 132-square board Snakes (head -> tail)
 const SNAKES = {
   17: 6,
   21: 3,
@@ -36,11 +45,12 @@ const SNAKES = {
   119: 96,
 };
 
+const AVATAR_OPTIONS = ['🦚', '🐘', '🪷', '🪔', '🐅', '👑', '⭐', '🕉️'];
 const PLAYER_PRESETS = [
-  { name: 'Player 1', short: 'P1', color: '#38bdf8' },
-  { name: 'Player 2', short: 'P2', color: '#fb7185' },
-  { name: 'Player 3', short: 'P3', color: '#34d399' },
-  { name: 'Player 4', short: 'P4', color: '#fbbf24' },
+  { name: 'Player 1', color: '#38bdf8', avatar: '🦚', img: '' },
+  { name: 'Player 2', color: '#fb7185', avatar: '🐘', img: '' },
+  { name: 'Player 3', color: '#34d399', avatar: '🪷', img: '' },
+  { name: 'Player 4', color: '#fbbf24', avatar: '🪔', img: '' },
 ];
 
 // Board inner red grid calibration (percentages of paramapadam_board.jpg)
@@ -49,9 +59,8 @@ const GRID = { left: 4.3, right: 95.7, top: 13.7, bottom: 90.0, rows: 12, cols: 
 function squareCenterPct(sq) {
   if (sq <= 0) return { x: 2.2, y: 94.5 };
   const clamped = Math.min(TOTAL_SQUARES, Math.max(1, sq));
-  const rowFromBottom = Math.floor((clamped - 1) / GRID.cols); // 0..11
-  const colInRow = (clamped - 1) % GRID.cols; // 0..10
-  // Boustrophedon zig-zag: even rows go Left->Right, odd rows go Right->Left
+  const rowFromBottom = Math.floor((clamped - 1) / GRID.cols);
+  const colInRow = (clamped - 1) % GRID.cols;
   const col = rowFromBottom % 2 === 0 ? colInRow : GRID.cols - 1 - colInRow;
   const rowFromTop = GRID.rows - 1 - rowFromBottom;
   const cellW = (GRID.right - GRID.left) / GRID.cols;
@@ -62,16 +71,27 @@ function squareCenterPct(sq) {
   };
 }
 
-// --- Pure Rule Step (easy to test in Node!) ---
+function renderDiePips(face) {
+  if (face === 0) return '<span class="blank-lbl">BLANK</span>';
+  return Array.from({ length: face }, () => '<span class="pip"></span>').join('');
+}
+
+function dayakattaiScore(d1, d2) {
+  return d1 === 0 && d2 === 0 ? 12 : d1 + d2;
+}
+
+function rollDayakattai() {
+  const d1 = DIE_FACES[Math.floor(Math.random() * DIE_FACES.length)];
+  const d2 = DIE_FACES[Math.floor(Math.random() * DIE_FACES.length)];
+  const sum = dayakattaiScore(d1, d2);
+  return { d1, d2, sum, tamil: TAMIL_NAMES[sum] || String(sum) };
+}
+
 function computeMove(currentPos, sum) {
   if (currentPos >= TOTAL_SQUARES) {
     return { nextPos: TOTAL_SQUARES, moved: false, event: 'already_finished', bonus: false };
   }
   const bonus = BONUS_SUMS.has(sum);
-  if (sum === 0) {
-    return { nextPos: currentPos, moved: false, event: 'zero_pass', bonus: false };
-  }
-  // Rule: At 122 or beyond, ONLY a roll sum of 1 advances (+1 square)
   if (currentPos >= ENDGAME_EXACT_ONE_START) {
     if (sum !== 1) {
       return { nextPos: currentPos, moved: false, event: 'need_one', bonus };
@@ -85,8 +105,6 @@ function computeMove(currentPos, sum) {
       bonus: finished ? false : bonus,
     };
   }
-  // Before 122: move forward, capped at 122 if overshoot? Actually if moving into 122..132,
-  // allow landing directly on 122+ (then next turn needs 1), or exact stop at 132.
   let nextPos = currentPos + sum;
   if (nextPos > TOTAL_SQUARES) {
     return { nextPos: currentPos, moved: false, event: 'overshoot', bonus };
@@ -109,17 +127,11 @@ function computeMove(currentPos, sum) {
 let players = [];
 let finishOrder = [];
 let currentIdx = 0;
-let mode = 'play'; // 'play' | 'auto'
+let mode = 'play';
 let autoTimer = null;
 let autoRunning = false;
 let gameOver = false;
 let turnCount = 0;
-
-function rollDayakattai() {
-  const d1 = DIE_FACES[Math.floor(Math.random() * DIE_FACES.length)];
-  const d2 = DIE_FACES[Math.floor(Math.random() * DIE_FACES.length)];
-  return { d1, d2, sum: d1 + d2 };
-}
 
 function addLog(html) {
   const log = document.getElementById('gameLog');
@@ -128,7 +140,62 @@ function addLog(html) {
   div.className = 'log-item';
   div.innerHTML = html;
   log.prepend(div);
-  while (log.children.length > 60) log.removeChild(log.lastChild);
+  while (log.children.length > 70) log.removeChild(log.lastChild);
+}
+
+function tokenInner(p) {
+  if (p.img) return `<img src="${p.img}" alt="${p.name}">`;
+  return p.avatar || p.name.slice(0, 2);
+}
+
+function renderPlayerSetup() {
+  const box = document.getElementById('playerSetup');
+  if (!box) return;
+  box.innerHTML = players.map((p, idx) => `
+    <div class="ps-row">
+      <span class="p-dot" style="background:${p.color};margin:0;"></span>
+      <input type="text" data-pidx="${idx}" value="${p.name.replace(/"/g, '&quot;')}" placeholder="Player ${idx + 1}">
+      <select data-aidx="${idx}" aria-label="Avatar">
+        ${AVATAR_OPTIONS.map((av) => `<option value="${av}" ${av === p.avatar ? 'selected' : ''}>${av}</option>`).join('')}
+      </select>
+      <label class="file-lbl">📷 Img<input type="file" accept="image/*" data-fidx="${idx}"></label>
+    </div>`).join('');
+
+  box.querySelectorAll('input[data-pidx]').forEach((inp) => {
+    inp.addEventListener('input', (e) => {
+      const i = Number(e.target.dataset.pidx);
+      const oldName = players[i].name;
+      players[i].name = e.target.value.trim() || `Player ${i + 1}`;
+      const fi = finishOrder.indexOf(oldName);
+      if (fi >= 0) finishOrder[fi] = players[i].name;
+      renderBanner();
+      renderPlayers();
+      renderTokens();
+    });
+  });
+  box.querySelectorAll('select[data-aidx]').forEach((sel) => {
+    sel.addEventListener('change', (e) => {
+      const i = Number(e.target.dataset.aidx);
+      players[i].avatar = e.target.value;
+      players[i].img = '';
+      renderTokens();
+      renderPlayers();
+    });
+  });
+  box.querySelectorAll('input[data-fidx]').forEach((fi) => {
+    fi.addEventListener('change', (e) => {
+      const i = Number(e.target.dataset.fidx);
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        players[i].img = String(ev.target.result || '');
+        renderTokens();
+        renderPlayers();
+      };
+      reader.readAsDataURL(file);
+    });
+  });
 }
 
 function drawOverlay() {
@@ -155,7 +222,7 @@ function drawOverlay() {
 function renderTokens() {
   const layer = document.getElementById('tokensLayer');
   if (!layer) return;
-  const offsets = [[-8, -7], [8, -7], [-8, 7], [8, 7]];
+  const offsets = [[-9, -8], [9, -8], [-9, 8], [9, 8]];
   const grouped = {};
   players.forEach((p, idx) => {
     grouped[p.pos] = grouped[p.pos] || [];
@@ -167,7 +234,7 @@ function renderTokens() {
     const slot = same.findIndex((item) => item.idx === idx);
     const [ox, oy] = same.length > 1 ? offsets[slot % 4] : [0, 0];
     const isAct = !gameOver && idx === currentIdx;
-    return `<div class="token ${isAct ? 'active-turn' : ''}" style="left:calc(${c.x.toFixed(2)}% + ${ox}px);top:calc(${c.y.toFixed(2)}% + ${oy}px);background:${p.color};" title="${p.name}: sq ${p.pos}">${p.short}</div>`;
+    return `<div class="token ${isAct ? 'active-turn' : ''}" style="left:calc(${c.x.toFixed(2)}% + ${ox}px);top:calc(${c.y.toFixed(2)}% + ${oy}px);background:${p.color};" title="${p.name}: sq ${p.pos}">${tokenInner(p)}</div>`;
   }).join('');
 }
 
@@ -181,7 +248,10 @@ function renderPlayers() {
     const right = rank >= 0
       ? `<span class="rank-pill">#${rank + 1} Done</span>`
       : `<strong>Sq ${p.pos}</strong>${needOne}`;
-    return `<div class="p-row ${turnCls}"><span><span class="p-dot" style="background:${p.color};"></span><strong>${p.name}</strong></span><span>${right}</span></div>`;
+    const icon = p.img
+      ? `<img src="${p.img}" style="width:16px;height:16px;border-radius:999px;vertical-align:middle;margin-right:5px;object-fit:cover;">`
+      : `<span style="margin-right:5px;">${p.avatar}</span>`;
+    return `<div class="p-row ${turnCls}"><span><span class="p-dot" style="background:${p.color};"></span>${icon}<strong>${p.name}</strong></span><span>${right}</span></div>`;
   }).join('');
 
   const fo = document.getElementById('finishOrder');
@@ -202,8 +272,8 @@ function renderBanner() {
     banner.innerHTML = `🎉 All players finished in ${turnCount} rolls! Final order shown below.`;
   } else {
     const p = players[currentIdx];
-    const hint = p.pos >= ENDGAME_EXACT_ONE_START ? ' (Must roll 1!)' : '';
-    banner.innerHTML = `Turn: <span style="color:${p.color};">${p.name}</span> — currently on Square ${p.pos}${hint}`;
+    const hint = p.pos >= ENDGAME_EXACT_ONE_START ? ' (Must roll 1 — Thayam!)' : '';
+    banner.innerHTML = `Turn: <span style="color:${p.color};">${p.name}</span> — Square ${p.pos}${hint}`;
   }
 }
 
@@ -228,18 +298,17 @@ function takeTurn() {
     return;
   }
   turnCount += 1;
-  const { d1, d2, sum } = rollDayakattai();
-  document.getElementById('die1').innerHTML = `${d1}<small>${d1 === 0 ? 'NULL' : 'D1'}</small>`;
-  document.getElementById('die2').innerHTML = `${d2}<small>${d2 === 0 ? 'NULL' : 'D2'}</small>`;
-  document.getElementById('sumBadge').textContent = `Sum: ${sum}${BONUS_SUMS.has(sum) ? ' ★ Again!' : ''}`;
+  const { d1, d2, sum, tamil } = rollDayakattai();
+  document.getElementById('die1').innerHTML = renderDiePips(d1);
+  document.getElementById('die2').innerHTML = renderDiePips(d2);
+  document.getElementById('sumBadge').textContent = `${sum} · ${tamil}${BONUS_SUMS.has(sum) ? ' ★' : ''}`;
 
   const from = p.pos;
   const res = computeMove(from, sum);
   p.pos = res.nextPos;
 
-  let msg = `<span style="color:${p.color};font-weight:700;">${p.name}</span> rolled <strong>${d1} + ${d2} = ${sum}</strong>: `;
-  if (res.event === 'zero_pass') msg += 'Null (0) — no move.';
-  else if (res.event === 'need_one') msg += `at Sq ${from} (≥122), needs <strong>1</strong> — stays.`;
+  let msg = `<span style="color:${p.color};font-weight:700;">${p.name}</span> rolled <strong>${d1} + ${d2} = ${sum}</strong> (${tamil}): `;
+  if (res.event === 'need_one') msg += `at Sq ${from} (≥122), needs <strong>1 (Thayam)</strong> — stays.`;
   else if (res.event === 'overshoot') msg += `overshot 132 — stays at ${from}.`;
   else if (res.event === 'ladder') msg += `${from} → ${from + sum} <strong style="color:#fbbf24;">🪜 Ladder to ${res.nextPos}!</strong>`;
   else if (res.event === 'snake') msg += `${from} → ${from + sum} <strong style="color:#f43f5e;">🐍 Snake to ${res.nextPos}!</strong>`;
@@ -269,11 +338,11 @@ function stopAuto() {
   if (btn) btn.textContent = '▶ Start Autoplay';
 }
 
-function startAuto() {
+function startAuto(overrideSpeed) {
   if (gameOver) return;
   stopAuto();
   autoRunning = true;
-  const speed = Number(document.getElementById('autoSpeed').value);
+  const speed = overrideSpeed !== undefined ? overrideSpeed : Number(document.getElementById('autoSpeed').value);
   const btn = document.getElementById('autoToggleBtn');
   if (btn) btn.textContent = '⏸ Pause Autoplay';
   autoTimer = setInterval(() => {
@@ -294,17 +363,21 @@ function setMode(nextMode) {
 function resetGame() {
   stopAuto();
   const count = Number(document.getElementById('playerCount').value);
-  players = PLAYER_PRESETS.slice(0, count).map((pr) => ({ ...pr, pos: 0 }));
+  players = PLAYER_PRESETS.slice(0, count).map((pr, idx) => {
+    const prev = players[idx];
+    return prev ? { ...prev, pos: 0 } : { ...pr, pos: 0 };
+  });
   finishOrder = [];
   currentIdx = 0;
   gameOver = false;
   turnCount = 0;
-  document.getElementById('die1').innerHTML = '-<small>D1</small>';
-  document.getElementById('die2').innerHTML = '-<small>D2</small>';
-  document.getElementById('sumBadge').textContent = 'Sum: -';
+  document.getElementById('die1').innerHTML = renderDiePips(0);
+  document.getElementById('die2').innerHTML = renderDiePips(0);
+  document.getElementById('sumBadge').textContent = 'Roll: -';
   document.getElementById('gameLog').innerHTML = '';
-  addLog(`New game started with <strong>${count} players</strong>. Roll <strong>6, 5, or 1</strong> to play again!`);
+  addLog(`New game started with <strong>${count} players</strong>. <strong>0+0 = 12 (Pannirendu)</strong>! Bonus on <strong>1, 5, 6, 12</strong>.`);
   document.getElementById('rollBtn').disabled = mode === 'auto';
+  renderPlayerSetup();
   renderAll();
 }
 
@@ -321,6 +394,11 @@ if (typeof document !== 'undefined') {
   document.getElementById('playerCount').addEventListener('change', resetGame);
   document.getElementById('modePlayBtn').addEventListener('click', () => setMode('play'));
   document.getElementById('modeAutoBtn').addEventListener('click', () => setMode('auto'));
+  document.getElementById('fastPlayBtn').addEventListener('click', () => {
+    setMode('auto');
+    document.getElementById('autoSpeed').value = '60';
+    startAuto(60);
+  });
   document.getElementById('autoToggleBtn').addEventListener('click', () => (autoRunning ? stopAuto() : startAuto()));
   document.getElementById('autoSpeed').addEventListener('change', () => { if (autoRunning) startAuto(); });
   document.getElementById('showOverlay').addEventListener('change', drawOverlay);

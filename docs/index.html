@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paramapadam (பரமபத சோபனபடம்) — Traditional 132-Square Game</title>
-  <link rel="stylesheet" href="style.css?v=20261220a">
+  <link rel="stylesheet" href="style.css?v=20261220b">
 </head>
 <body>
   <div class="wrap">
     <header>
       <div>
         <h1>Paramapadam (பரமபத சோபனபடம்)</h1>
-        <div class="sub">Classic 132-Square Board · 2–4 Players · 2 Dayakattai Dice (0, 1, 2, 3) · Bonus on 6, 5, 1 · Exact 1 from 122→132</div>
+        <div class="sub">Classic 132-Square Board · 2–4 Players · Traditional Dayakattai (0, 1, 2, 3 · 0+0 = 12!) · Bonus on 1, 5, 6, 12 · Exact 1 from 122→132</div>
       </div>
       <div class="row" style="margin:0;">
         <a class="btn" href="https://github.com/amirthaganeshp/paramapadam-game" target="_blank" rel="noopener">GitHub Repo ↗</a>
@@ -33,7 +33,7 @@
 
       <div class="side">
         <section class="panel">
-          <h2>Setup &amp; Mode</h2>
+          <h2>Setup, Names &amp; Mode</h2>
           <div class="row">
             <label style="font-size:12.5px;">Players:
               <select id="playerCount">
@@ -43,22 +43,24 @@
               </select>
             </label>
             <button id="modePlayBtn" class="btn btn-active" type="button">Play Mode</button>
-            <button id="modeAutoBtn" class="btn" type="button">Autoplay Mode</button>
-            <select id="autoSpeed" aria-label="Autoplay speed">
-              <option value="700">Slow</option>
-              <option value="320" selected>Normal</option>
-              <option value="90">Fast</option>
-            </select>
+            <button id="modeAutoBtn" class="btn" type="button">Autoplay</button>
+            <button id="fastPlayBtn" class="btn btn-auto" type="button">⚡ Fast Play</button>
             <button id="resetBtn" class="btn" type="button">New Game</button>
           </div>
+          <div id="playerSetup" class="player-setup-grid"></div>
           <div id="turnBanner" style="font-size:13.5px;font-weight:700;color:var(--accent);margin:6px 0 4px;">Ready!</div>
-          <div class="dice-box">
-            <div class="die" id="die1">-<small>D1</small></div>
-            <div class="die" id="die2">-<small>D2</small></div>
-            <div class="sum-badge" id="sumBadge">Sum: -</div>
+          <div class="dice-box" style="flex-wrap:wrap;">
+            <div class="die" id="die1" aria-label="Die 1"><span class="blank-lbl">BLANK</span></div>
+            <div class="die" id="die2" aria-label="Die 2"><span class="blank-lbl">BLANK</span></div>
+            <div class="sum-badge" id="sumBadge">Roll: -</div>
             <button id="rollBtn" class="btn btn-primary" type="button">🎲 Roll Dice</button>
           </div>
           <div id="autoControls" class="row" style="display:none;margin-bottom:0;">
+            <select id="autoSpeed" aria-label="Autoplay speed">
+              <option value="650">Slow</option>
+              <option value="280" selected>Normal</option>
+              <option value="60">Very Fast</option>
+            </select>
             <button id="autoToggleBtn" class="btn btn-auto" type="button">▶ Start Autoplay</button>
           </div>
         </section>
@@ -75,17 +77,32 @@
         </section>
 
         <section class="panel">
-          <h2>Rules Quick Reference</h2>
+          <h2>Dayakattai Dice Combinations &amp; Rules</h2>
           <ul class="rules">
-            <li><strong>2 Dice (Dayakattai):</strong> Each die rolls <code>0</code> (null), <code>1</code>, <code>2</code>, or <code>3</code> (total <code>0–6</code>).</li>
-            <li><strong>Bonus Turn:</strong> Rolling total <strong><code>6</code>, <code>5</code>, or <code>1</code></strong> lets you <strong>play again!</strong></li>
-            <li><strong>Final Row (122 → 132):</strong> At square <strong>122 or beyond</strong>, you <strong>must roll exactly <code>1</code></strong> to move <code>+1</code> square.</li>
-            <li><strong>Complete All Players:</strong> Game continues after 1st place until <strong>every player reaches 132</strong>, listing the full finishing order!</li>
+            <li><strong>2 Dice (0, 1, 2, 3):</strong> 0 = blank side. <strong>Double blank (0 + 0) = 12 (Pannirendu)!</strong></li>
+            <li><strong>Bonus Turn:</strong> Roll <strong>1 (Thayam), 5 (Ainthu), 6 (Aaru), or 12 (Pannirendu)</strong> to play again!</li>
+            <li><strong>Final Row (122 → 132):</strong> At <strong>122 or beyond</strong>, you <strong>must roll <code>1</code> (Thayam)</strong> to move <code>+1</code>.</li>
+            <li><strong>Full Finish Order:</strong> Game continues until <strong>all players finish at 132</strong>!</li>
           </ul>
+          <details style="margin-top:8px;">
+            <summary style="cursor:pointer;font-size:12px;color:var(--gold);font-weight:700;">View All 10 Roll Combinations Table</summary>
+            <table class="combo-tbl">
+              <thead><tr><th>Total</th><th>Tamil Name</th><th>Dice Dots</th><th>Bonus?</th></tr></thead>
+              <tbody>
+                <tr><td><strong>1</strong></td><td>Thayam (தாயம்)</td><td>[ • ] + [   ]</td><td><strong>Yes ★</strong></td></tr>
+                <tr><td><strong>2</strong></td><td>Irandu (இரண்டு)</td><td>[ • ]+[ • ] or [ • • ]+[   ]</td><td>No</td></tr>
+                <tr><td><strong>3</strong></td><td>Moondru (மூன்று)</td><td>[ • • ]+[ • ] or [ • • • ]+[   ]</td><td>No</td></tr>
+                <tr><td><strong>4</strong></td><td>Naangu (நான்கு)</td><td>[ • • ]+[ • • ] or [ • • • ]+[ • ]</td><td>No</td></tr>
+                <tr><td><strong>5</strong></td><td>Ainthu (ஐந்து)</td><td>[ • • • ] + [ • • ]</td><td><strong>Yes ★</strong></td></tr>
+                <tr><td><strong>6</strong></td><td>Aaru (ஆறு)</td><td>[ • • • ] + [ • • • ]</td><td><strong>Yes ★</strong></td></tr>
+                <tr><td><strong>12</strong></td><td>Pannirendu (பன்னிரண்டு)</td><td>[   ] + [   ] (Double Blank)</td><td><strong>Yes ★</strong></td></tr>
+              </tbody>
+            </table>
+          </details>
         </section>
       </div>
     </div>
   </div>
-  <script src="app.js?v=20261220a" defer></script>
+  <script src="app.js?v=20261220b" defer></script>
 </body>
 </html>
