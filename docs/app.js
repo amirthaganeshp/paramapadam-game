@@ -147,6 +147,18 @@ let autoTimer = null;
 let autoRunning = false;
 let gameOver = false;
 let turnCount = 0;
+let gameStartedAt = new Date();
+
+function formatPlayedDateTime(d) {
+  const dt = d instanceof Date ? d : new Date();
+  return dt.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
 
 function addLog(html) {
   const log = document.getElementById('gameLog');
@@ -254,19 +266,24 @@ function renderTokens() {
 }
 
 function renderPlayers() {
+  const meta = document.getElementById('gameMeta');
+  if (meta) {
+    meta.innerHTML = `📅 Played: <strong>${formatPlayedDateTime(gameStartedAt)}</strong> · Total rolls: <strong>${turnCount}</strong>`;
+  }
   const list = document.getElementById('playersList');
   if (!list) return;
   list.innerHTML = players.map((p, idx) => {
     const rank = finishOrder.findIndex((f) => f.name === p.name);
     const turnCls = !gameOver && idx === currentIdx ? 'turn' : '';
+    const stats = `🪜 ${p.ladders || 0} · 🐍 ${p.snakes || 0}`;
     const statusTxt = p.pos === 0
       ? 'Outside · <em>Needs 1</em>'
       : p.pos >= ENDGAME_EXACT_ONE_START && p.pos < TOTAL_SQUARES
         ? `<strong>Sq ${p.pos}</strong> · <em>Needs 1</em>`
         : `<strong>Sq ${p.pos}</strong>`;
     const right = rank >= 0
-      ? `<span class="rank-pill">#${rank + 1} Done (${p.moves} moves)</span>`
-      : `${statusTxt} <span style="color:var(--muted);font-size:11px;">(${p.moves} moves)</span>`;
+      ? `<span class="rank-pill">#${rank + 1} Done (${p.moves} moves · ${stats})</span>`
+      : `${statusTxt} <span style="color:var(--muted);font-size:11px;">(${p.moves}m · ${stats})</span>`;
     const icon = p.img
       ? `<img src="${p.img}" style="width:16px;height:16px;border-radius:999px;vertical-align:middle;margin-right:5px;object-fit:cover;">`
       : `<span style="margin-right:5px;">${p.avatar}</span>`;
@@ -279,7 +296,7 @@ function renderPlayers() {
       fo.innerHTML = '<span style="color:var(--muted);">Finish Order: Waiting for first player to reach 132...</span>';
     } else {
       const medals = ['🥇', '🥈', '🥉', '4️⃣'];
-      fo.innerHTML = `<strong>Finish Order:</strong> ${finishOrder.map((f, i) => `${medals[i] || '#' + (i + 1)} ${f.name} <em>(${f.moves} moves)</em>`).join(' → ')}`;
+      fo.innerHTML = `<strong>Finish Order:</strong> ${finishOrder.map((f, i) => `${medals[i] || '#' + (i + 1)} ${f.name} <em>(${f.moves} moves · 🪜 ${f.ladders || 0} · 🐍 ${f.snakes || 0})</em>`).join(' → ')}`;
     }
   }
 }
@@ -334,10 +351,14 @@ function takeTurn() {
   else if (res.event === 'entered') msg += `entered board at <strong>Square 1!</strong>`;
   else if (res.event === 'need_one') msg += `at Sq ${from} (≥122), needs <strong>1 (Thayam)</strong> — stays.`;
   else if (res.event === 'overshoot') msg += `overshot 132 — stays at ${from}.`;
-  else if (res.event === 'ladder') msg += `${from} → ${from + sum} <strong style="color:#fbbf24;">🪜 Ladder to ${res.nextPos}!</strong>`;
-  else if (res.event === 'snake') msg += `${from} → ${from + sum} <strong style="color:#f43f5e;">🐍 Snake to ${res.nextPos}! (Turn ends)</strong>`;
-  else if (res.event === 'finished') {
-    finishOrder.push({ name: p.name, moves: p.moves });
+  else if (res.event === 'ladder') {
+    p.ladders = (p.ladders || 0) + 1;
+    msg += `${from} → ${from + sum} <strong style="color:#fbbf24;">🪜 Ladder to ${res.nextPos}!</strong>`;
+  } else if (res.event === 'snake') {
+    p.snakes = (p.snakes || 0) + 1;
+    msg += `${from} → ${from + sum} <strong style="color:#f43f5e;">🐍 Snake to ${res.nextPos}! (Turn ends)</strong>`;
+  } else if (res.event === 'finished') {
+    finishOrder.push({ name: p.name, moves: p.moves, ladders: p.ladders || 0, snakes: p.snakes || 0 });
     msg += `${from} → <strong>132 🏆 Finished #${finishOrder.length} in ${p.moves} moves!</strong>`;
   } else {
     msg += `${from} → <strong>${res.nextPos}</strong>.`;
@@ -389,12 +410,15 @@ function resetGame() {
   const count = Number(document.getElementById('playerCount').value);
   players = PLAYER_PRESETS.slice(0, count).map((pr, idx) => {
     const prev = players[idx];
-    return prev ? { ...prev, pos: 0, moves: 0, sixStreak: 0 } : { ...pr, pos: 0, moves: 0, sixStreak: 0 };
+    return prev
+      ? { ...prev, pos: 0, moves: 0, sixStreak: 0, ladders: 0, snakes: 0 }
+      : { ...pr, pos: 0, moves: 0, sixStreak: 0, ladders: 0, snakes: 0 };
   });
   finishOrder = [];
   currentIdx = 0;
   gameOver = false;
   turnCount = 0;
+  gameStartedAt = new Date();
   document.getElementById('die1').innerHTML = renderDiePips(0);
   document.getElementById('die2').innerHTML = renderDiePips(0);
   document.getElementById('sumBadge').textContent = 'Roll: -';
@@ -427,11 +451,14 @@ function showToast(msg) {
 
 function buildResultsText() {
   const medals = ['🥇', '🥈', '🥉', '4️⃣'];
-  const lines = ['🎲 Paramapadam (பரமபத சோபனபடம்) — 132-Square Game'];
+  const lines = [
+    '🎲 Paramapadam (பரமபத சோபனபடம்) — 132-Square Game',
+    `📅 Played: ${formatPlayedDateTime(gameStartedAt)}`,
+  ];
   if (finishOrder.length) {
     lines.push('', 'Finish Order:');
     finishOrder.forEach((f, i) => {
-      lines.push(`${medals[i] || '#' + (i + 1)} ${f.name} — ${f.moves} moves`);
+      lines.push(`${medals[i] || '#' + (i + 1)} ${f.name} — ${f.moves} moves · 🪜 ${f.ladders || 0} · 🐍 ${f.snakes || 0}`);
     });
   }
   const unfinished = players.filter((p) => !finishOrder.some((f) => f.name === p.name));
@@ -439,7 +466,7 @@ function buildResultsText() {
     lines.push('', finishOrder.length ? 'Still Playing:' : 'Current Positions:');
     unfinished.forEach((p) => {
       const loc = p.pos === 0 ? 'Outside (needs 1)' : `Sq ${p.pos}`;
-      lines.push(`• ${p.name}: ${loc} (${p.moves} moves)`);
+      lines.push(`• ${p.name}: ${loc} (${p.moves} moves · 🪜 ${p.ladders || 0} · 🐍 ${p.snakes || 0})`);
     });
   }
   lines.push('', `Total rolls: ${turnCount}`, 'Play: https://amirthaganeshp.github.io/paramapadam-game/');
@@ -498,7 +525,7 @@ async function buildSnapshotCanvas() {
   ctx.fillStyle = '#94a3b8';
   ctx.font = '16px Inter, system-ui, sans-serif';
   const statusTag = gameOver ? `Game Complete · ${turnCount} total rolls` : `In Progress · ${turnCount} total rolls`;
-  ctx.fillText(`${statusTag} · ${new Date().toLocaleString()}`, pad, 70);
+  ctx.fillText(`Played: ${formatPlayedDateTime(gameStartedAt)} · ${statusTag}`, pad, 70);
 
   // Board frame + image
   const bx = pad;
@@ -636,11 +663,12 @@ async function buildSnapshotCanvas() {
     ctx.font = 'bold 15px Inter, system-ui, sans-serif';
     ctx.fillText(`${p.avatar || ''} ${p.name}`, pad + 34, ly + 21);
 
+    const stats = `🪜 ${p.ladders || 0} · 🐍 ${p.snakes || 0}`;
     const statusStr = rank >= 0
-      ? `${medals[rank] || '#' + (rank + 1)} Finished #${rank + 1} (${p.moves} moves)`
+      ? `${medals[rank] || '#' + (rank + 1)} Finished #${rank + 1} (${p.moves} moves · ${stats})`
       : p.pos === 0
-        ? `Outside · Needs 1 (${p.moves} moves)`
-        : `Square ${p.pos} (${p.moves} moves)`;
+        ? `Outside · Needs 1 (${p.moves} moves · ${stats})`
+        : `Square ${p.pos} (${p.moves} moves · ${stats})`;
     ctx.fillStyle = rank >= 0 ? '#34d399' : '#cbd5e1';
     ctx.font = 'bold 14px Inter, system-ui, sans-serif';
     ctx.textAlign = 'right';
@@ -652,7 +680,7 @@ async function buildSnapshotCanvas() {
   if (finishOrder.length) {
     ctx.fillStyle = '#34d399';
     ctx.font = 'bold 14px Inter, system-ui, sans-serif';
-    const orderTxt = finishOrder.map((f, i) => `${medals[i] || '#' + (i + 1)} ${f.name} (${f.moves})`).join('  →  ');
+    const orderTxt = finishOrder.map((f, i) => `${medals[i] || '#' + (i + 1)} ${f.name} (${f.moves}m · 🪜${f.ladders || 0} 🐍${f.snakes || 0})`).join('  →  ');
     ctx.fillText(`Finish Order: ${orderTxt}`, pad, ly + 20);
     ly += finishLineH;
   }
